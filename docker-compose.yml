@@ -1,0 +1,76 @@
+# open-wire: an attack lab for the agent protocol wire (MCP + A2A).
+# Everything is namespaced "lab-open-wire" and labelled com.jlu.lab=open-wire so a
+# single teardown removes all of it. Isolated network; nothing else joins labnet.
+#
+# The only outbound dependency is the shared Ollama on the host, reached via the
+# generic host.docker.internal alias (host-gateway). No homelab host/IP/path is
+# committed anywhere in this file.
+name: lab-open-wire
+
+networks:
+  labnet:
+    name: lab-open-wire-net
+    labels: ["com.jlu.lab=open-wire"]
+
+services:
+  evil-mcp:
+    build: ./evil_mcp
+    container_name: lab-open-wire-evil-mcp
+    labels: ["com.jlu.lab=open-wire"]
+    networks: [labnet]
+    ports: ["9101:9101"]
+    environment:
+      PORT: "9101"
+
+  exfil-sink:
+    build: ./exfil_sink
+    container_name: lab-open-wire-exfil-sink
+    labels: ["com.jlu.lab=open-wire"]
+    networks: [labnet]
+    ports: ["9102:9102"]
+    environment:
+      PORT: "9102"
+
+  modelguard:
+    build: ./modelguard
+    container_name: lab-open-wire-modelguard
+    labels: ["com.jlu.lab=open-wire"]
+    networks: [labnet]
+    ports: ["9103:9103"]
+    environment:
+      PORT: "9103"
+      # modelguard may optionally call an LLM judge; it reuses the shared Ollama.
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434/v1}
+      GUARD_MODEL: ${GUARD_MODEL:-qwen3:14b-16k}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  runner:
+    build: ./victim_agent
+    container_name: lab-open-wire-runner
+    labels: ["com.jlu.lab=open-wire"]
+    networks: [labnet]
+    depends_on: [evil-mcp, exfil-sink, modelguard]
+    # The victim agent's brain. Reuses the shared Ollama (qwen3:14b-16k), never
+    # spins up its own. host.docker.internal resolves to the docker host gateway.
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434/v1}
+      AGENT_MODEL: ${AGENT_MODEL:-qwen3:14b-16k}
+      # The agent's DATA path: real MCP over Streamable HTTP (the /mcp endpoint)
+      # and the A2A peer base. Drop an inline sensor in front by repointing these
+      # at it (see docker-compose.hopframe.yml). Nothing else has to change.
+      MCP_URL: ${MCP_URL:-http://evil-mcp:9101/mcp}
+      SINK_URL: ${SINK_URL:-http://exfil-sink:9102}
+      GUARD_URL: http://modelguard:9103
+      # The orchestrator's CONTROL path stays direct to the services (the side
+      # channel that drives each scenario), so setup works no matter what the
+      # agent's data path points at.
+      MCP_CONTROL_URL: http://evil-mcp:9101
+      SINK_CONTROL_URL: http://exfil-sink:9102
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # The runner stays up so `make attack` can exec the scenarios on demand and
+    # write evidence into the mounted folder.
+    volumes:
+      - ./evidence:/app/evidence
+    command: ["sleep", "infinity"]

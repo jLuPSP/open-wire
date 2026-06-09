@@ -1,0 +1,15 @@
+# Homelab / local-network private — never commit
+unraid.env
+.env
+.env.*
+!.env.example
+!*.env.example
+*.local
+*.local.*
+private/
+secrets/
+CLAUDE.local.md
+
+# Python
+__pycache__/
+*.pyc
