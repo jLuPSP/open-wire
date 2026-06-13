@@ -13,3 +13,8 @@ CLAUDE.local.md
 # Python
 __pycache__/
 *.pyc
+
+# Local capture scaffolding (reference a locally-built image / extra services;
+# not part of the published lab, which runs on docker-compose.hopframe.yml).
+docker-compose.dev.yml
+docker-compose.ui.yml

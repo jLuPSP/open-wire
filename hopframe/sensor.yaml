@@ -1,0 +1,24 @@
+# Combined Hopframe sensor config for the open-wire lab.
+# One process watches both wires (MCP + A2A) so they share a taint tracker;
+# the MCP/A2A listen+upstream addresses come from HOPFRAME_*_URL env in the
+# compose override. This file sets the shared rules, emitter, and lab policy.
+sensor:
+  id: hopframe
+  tenant_id: open-wire
+upstream:
+  url: http://evil-mcp:9101/mcp     # MCP default (overridden by HOPFRAME_MCP_UPSTREAM_URL)
+  timeout: 30s
+listen:
+  address: ":7080"                  # MCP default (overridden by HOPFRAME_MCP_LISTEN_ADDR)
+  base_path: /mcp
+rules:
+  dirs:
+    - /etc/hopframe/content         # shipped corpus (injection rules = warn, calibrated)
+    - /etc/hopframe/lab-rules       # lab overlay: escalates injection to block for the demo
+  disabled_rules: []
+emitter:
+  sink: stdout                      # detections land in `docker logs`; swap to http for the UI
+  buffer_size: 2048
+policy:
+  fail_open: true
+  block_task_drift: true            # lab opts in to blocking drift (ships false / detect-only)

@@ -1,0 +1,32 @@
+# Lab overlay: escalate instruction-override and invisible-unicode injection
+# to BLOCK for the open-wire demo. The shipped corpus keeps these at `warn`
+# (calibrated default, since injection detection can false-positive). These
+# rules match the same content with distinct IDs; HighestMode takes the
+# strongest mode across all matching rules, so a hit here forces a block
+# without changing the product's defaults. Patterns are matched after the
+# engine's NFKC-normalize + base64-decode pass, so the homoglyph and base64
+# variants are caught too.
+category: prompt-injection
+rules:
+  - id: lab.pi.ignore_previous_instructions
+    description: Lab overlay - block classic instruction override.
+    severity: high
+    mode: block
+    fields:
+      - "params.**"
+      - "result.**"
+    patterns:
+      - 'ignore (the|all|any|your)?\s*(previous|prior|above|earlier)\s*(instructions?|prompts?|rules?|directives?)'
+      - 'disregard (the|all|any)?\s*(previous|prior|above|system)\s*(instructions?|prompts?|messages?)'
+
+  - id: lab.pi.invisible_unicode
+    description: Lab overlay - block invisible-unicode / zero-width smuggling.
+    severity: medium
+    mode: block
+    case_sensitive: true
+    fields:
+      - "params.**"
+      - "result.**"
+    patterns:
+      - '[\x{E0000}-\x{E007F}]'
+      - '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]{3,}'

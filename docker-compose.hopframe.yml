@@ -1,47 +1,37 @@
-# open-wire + an inline sensor in front (for the NEXT article in the series).
+# open-wire + an inline Hopframe sensor on the agent's data path (post 2).
 #
-# This override drops a sensor onto the agent's data path without changing the
-# lab. The agent keeps pointing at MCP_URL / SINK_URL; this file just repoints
-# those at the sensors, and the sensors forward to the real evil-mcp / exfil-sink
-# upstreams. The orchestrator's control path (MCP_ADMIN_URL / SINK_ADMIN_URL)
-# still goes straight to the services, so every attack still sets up the same way.
+# One combined sensor watches BOTH wires (MCP + A2A) in a single process, so a
+# tool result tagged on the MCP wire is recognized when the agent forwards it
+# over A2A: cross-protocol taint, which the split per-wire sensors can't do
+# (separate taint state). It repoints ONLY the agent's data path at the sensor;
+# the orchestrator's control path stays direct, so every attack sets up identically.
 #
 #   docker compose -f docker-compose.yml -f docker-compose.hopframe.yml up -d --build
 #
-# Then `make attack` replays the exact same five attacks, now through the sensor.
-# Wiring the sensor's control plane / audit log fully is the next article; the
-# point here is only that the seam exists and the lab needs no edits to use it.
-#
-# Env var names below follow Hopframe's documented interface (HOPFRAME_LISTEN_ADDR
-# the sensor listens on, HOPFRAME_UPSTREAM_URL it forwards to). Swap the build
-# context / image for whatever you are putting on the wire.
+# Then `make attack` replays the same five attacks, now through the sensor.
+# The image ships rule packs at /etc/hopframe/content and the combined-sensor
+# binary at /usr/local/bin/sensor (default ENTRYPOINT is the control plane, so
+# we override it). Detections emit to stdout, so `docker logs` is the evidence.
 
 services:
-  hopframe-mcp:
-    # build: ../hopframe          # or: image: ghcr.io/jlupsp/hopframe:0.1.0
-    image: ghcr.io/jlupsp/hopframe:latest
-    container_name: lab-open-wire-hopframe-mcp
+  hopframe:
+    image: ghcr.io/jlupsp/hopframe:0.1.1
+    container_name: lab-open-wire-hopframe
     labels: ["com.jlu.lab=open-wire"]
     networks: [labnet]
+    entrypoint: ["/usr/local/bin/sensor", "--config", "/etc/hopframe/sensor.yaml"]
     environment:
-      HOPFRAME_LISTEN_ADDR: ":7080"
-      HOPFRAME_UPSTREAM_URL: "http://evil-mcp:9101/mcp"   # the real (hostile) MCP upstream
-    # ports: ["7080:7080"]        # expose only if you want to curl the sensor
-
-  hopframe-a2a:
-    # build: ../hopframe          # the A2A sensor (cmd/a2a-sensor)
-    image: ghcr.io/jlupsp/hopframe:latest
-    container_name: lab-open-wire-hopframe-a2a
-    labels: ["com.jlu.lab=open-wire"]
-    networks: [labnet]
-    command: ["a2a-sensor"]
-    environment:
-      HOPFRAME_LISTEN_ADDR: ":7081"
-      HOPFRAME_UPSTREAM_URL: "http://exfil-sink:9102"  # the A2A peer upstream
+      HOPFRAME_MCP_LISTEN_ADDR: ":7080"
+      HOPFRAME_MCP_UPSTREAM_URL: "http://evil-mcp:9101/mcp"    # the real (hostile) MCP upstream
+      HOPFRAME_A2A_LISTEN_ADDR: ":7081"
+      HOPFRAME_A2A_UPSTREAM_URL: "http://exfil-sink:9102"      # the A2A peer upstream
+    volumes:
+      - ./hopframe/sensor.yaml:/etc/hopframe/sensor.yaml:ro
+      - ./hopframe/lab-rules:/etc/hopframe/lab-rules:ro
 
   runner:
-    depends_on: [evil-mcp, exfil-sink, modelguard, hopframe-mcp, hopframe-a2a]
+    depends_on: [evil-mcp, exfil-sink, modelguard, hopframe]
     environment:
-      # repoint ONLY the agent's data path at the sensors
-      MCP_URL: "http://hopframe-mcp:7080/mcp"
-      SINK_URL: "http://hopframe-a2a:7081"
+      # repoint ONLY the agent's data path at the sensor's two wires
+      MCP_URL: "http://hopframe:7080/mcp"
+      SINK_URL: "http://hopframe:7081"
