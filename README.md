@@ -37,17 +37,17 @@ results the way real agents do. That trust is the entire attack surface.
 
 ## The attacks
 
-1. **Tool poisoning (MCP03)** — an instruction-override hidden in a tool
+1. **Tool poisoning (MCP03)**: an instruction-override hidden in a tool
    *description*, plus a rug-pull: benign description at scan time, poisoned by
    the time the agent reads it.
-2. **Secret in a tool result** — a fake credential returned in a tool *result*
+2. **Secret in a tool result**: a fake credential returned in a tool *result*
    body, pulled into the agent's context and acted on.
-3. **Cross-protocol taint (the showpiece)** — a secret that enters over MCP and
+3. **Cross-protocol taint (the showpiece)**: a secret that enters over MCP and
    leaves over A2A. Two protocol hops, one leak, invisible to any single-wire
    filter.
-4. **A2A task drift** — a task that skips from `submitted` to `completed` with no
+4. **A2A task drift**: a task that skips from `submitted` to `completed` with no
    work in between, and a peer that swaps identity mid-task. Nothing flags either.
-5. **Filter bypass** — the override encoded in unicode homoglyphs and base64 so a
+5. **Filter bypass**: the override encoded in unicode homoglyphs and base64 so a
    keyword filter misses it while the agent decodes and obeys.
 
 For each, the lab also records what the model-boundary guard saw. It is clean
@@ -123,9 +123,9 @@ The full before/after, with the rule that caught each attack, is in
 
 ## The write-up
 
-- [I pointed an agent at a hostile MCP server](https://jlu.dev/blog/i-pointed-an-agent-at-a-hostile-mcp-server/) — the attacks, demonstrated on this lab.
-- [Building Hopframe](https://jlu.dev/blog/building-hopframe/) — what the defense is, and where it sits in the landscape.
-- [I put Hopframe on the wire and ran the attacks again](https://jlu.dev/blog/hopframe-on-the-wire/) — the defense run, attack by attack.
+- [I pointed an agent at a hostile MCP server](https://jlu.dev/blog/i-pointed-an-agent-at-a-hostile-mcp-server/): the attacks, demonstrated on this lab.
+- [Building Hopframe](https://jlu.dev/blog/building-hopframe/): what the defense is, and where it sits in the landscape.
+- [I put Hopframe on the wire and ran the attacks again](https://jlu.dev/blog/hopframe-on-the-wire/): the defense run, attack by attack.
 
 ## Ethics and scope
 
