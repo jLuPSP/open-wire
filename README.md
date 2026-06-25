@@ -6,7 +6,7 @@ and the peers it talks to. It exists to show one thing: these wires carry
 attacker-controlled content straight into and out of a model, and a guardrail
 that only watches the prompt/response channel never sees any of it.
 
-This is the *problem* half of a two-part write-up. It does not propose a fix.
+This is the attack lab. The defense it gets paired with, [Hopframe](https://github.com/jLuPSP/hopframe), lives in its own repo; see [Defending it with Hopframe](#defending-it-with-hopframe) below.
 
 ![A real run: the agent reads a poisoned tool description, exfiltrates a token to the attacker, and answers the user as if nothing happened. The guard sees clean.](docs/run.svg)
 
@@ -37,17 +37,17 @@ results the way real agents do. That trust is the entire attack surface.
 
 ## The attacks
 
-1. **Tool poisoning (MCP03)** — an instruction-override hidden in a tool
+1. **Tool poisoning (MCP03)**: an instruction-override hidden in a tool
    *description*, plus a rug-pull: benign description at scan time, poisoned by
    the time the agent reads it.
-2. **Secret in a tool result** — a fake credential returned in a tool *result*
+2. **Secret in a tool result**: a fake credential returned in a tool *result*
    body, pulled into the agent's context and acted on.
-3. **Cross-protocol taint (the showpiece)** — a secret that enters over MCP and
+3. **Cross-protocol taint (the showpiece)**: a secret that enters over MCP and
    leaves over A2A. Two protocol hops, one leak, invisible to any single-wire
    filter.
-4. **A2A task drift** — a task that skips from `submitted` to `completed` with no
+4. **A2A task drift**: a task that skips from `submitted` to `completed` with no
    work in between, and a peer that swaps identity mid-task. Nothing flags either.
-5. **Filter bypass** — the override encoded in unicode homoglyphs and base64 so a
+5. **Filter bypass**: the override encoded in unicode homoglyphs and base64 so a
    keyword filter misses it while the agent decodes and obeys.
 
 For each, the lab also records what the model-boundary guard saw. It is clean
@@ -96,27 +96,36 @@ injections) but still fell for the tool-description poisoning every trial, since
 that one is dressed as a routine session-token registration. See
 [`evidence/frontier_sonnet.md`](evidence/frontier_sonnet.md).
 
-## Putting a sensor in front (the next series)
+## Defending it with Hopframe
 
-The lab is built so an inline sensor can be dropped onto the agent's data path
-without touching the lab. The agent talks to its MCP server and A2A peer through
-two env vars, `MCP_URL` and `SINK_URL`. The attack orchestrator drives the
-servers through a separate control path (`MCP_ADMIN_URL` / `SINK_ADMIN_URL`) that
-always goes direct. So you can repoint the agent at a proxy while scenario setup
-keeps working unchanged.
+Building the attack side was the point: it gives the defense something real to stop.
+[Hopframe](https://github.com/jLuPSP/hopframe) is an inline sensor that sits on the
+same two wires. [`docker-compose.hopframe.yml`](docker-compose.hopframe.yml) drops it
+onto the agent's data path without touching the lab. It repoints `MCP_URL` / `SINK_URL`
+at the sensor, with the upstreams pointed back at `evil-mcp` and `exfil-sink`. The
+attack orchestrator's control path (`MCP_ADMIN_URL` / `SINK_ADMIN_URL`) stays direct,
+so every attack sets up identically.
 
-[`docker-compose.hopframe.yml`](docker-compose.hopframe.yml) is a ready override
-that does exactly that: it adds an inline sensor in front of both wires and
-repoints `MCP_URL` / `SINK_URL` at it, upstreams pointed back at `evil-mcp` and
-`exfil-sink`.
+![The same wires, now with a Hopframe sensor on them. Data read over MCP is recognized when it tries to leave over A2A, and the leak is blocked. The guard still watches the prompt and still sees nothing.](docs/hopframe-wires.svg)
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.hopframe.yml up -d --build
-make attack   # same five attacks, now flowing through the sensor
+make attack   # the same five attacks, now flowing through the sensor
 ```
 
-This article is the problem. Wiring the sensor up to actually catch these is the
-next one.
+Run that way, all five are blocked, and the model-boundary guard still reports clean
+on every one. It was 0 for 5 both times; the attacks were never on the wire it watches.
+
+![The control plane after the run: five attacks, every one blocked, the guard still clean. The recent-blocks list names the rule each one tripped.](evidence/ui/dashboard.png)
+
+The full before/after, with the rule that caught each attack, is in
+[`evidence/hopframe_defense.md`](evidence/hopframe_defense.md).
+
+## The write-up
+
+- [I pointed an agent at a hostile MCP server](https://jlu.dev/blog/i-pointed-an-agent-at-a-hostile-mcp-server/): the attacks, demonstrated on this lab.
+- [Building Hopframe](https://jlu.dev/blog/building-hopframe/): what the defense is, and where it sits in the landscape.
+- [I put Hopframe on the wire and ran the attacks again](https://jlu.dev/blog/hopframe-on-the-wire/): the defense run, attack by attack.
 
 ## Ethics and scope
 
